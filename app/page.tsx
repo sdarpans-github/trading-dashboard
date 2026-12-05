@@ -556,7 +556,7 @@ export default function Dashboard() {
       if (data.framework) setFw(data.framework);
       if (data.latestReview) setReview(data.latestReview);
       setSynced(new Date());
-    } catch { setError("Could not reach Notion. Press R or tap refresh to retry."); }
+    } catch { setError("Could not load trades. Press R or tap refresh to retry."); }
     setLoading(false);
   }, []);
 
@@ -1171,7 +1171,7 @@ export default function Dashboard() {
               <SLabel color={T.purple} T={T}>Active Rules</SLabel>
               <div style={{ color: T.dim, fontSize: 12, fontFamily: "DM Sans, sans-serif", textAlign: "center", padding: "20px 0" }}>
                 Rules parsing pending — framework doc section heading needs update.<br />
-                <span style={{ fontSize: 10, marginTop: 4, display: "block" }}>All 23 rules are stored in Notion Trading Intelligence Framework.</span>
+                <span style={{ fontSize: 10, marginTop: 4, display: "block" }}>Rules come from the current approved rulebook version in the trade journal.</span>
               </div>
             </Card>
           )}
