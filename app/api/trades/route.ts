@@ -58,10 +58,11 @@ function rulesFromJson(rules: Record<string, any>) {
 
 export async function GET() {
   try {
-    const [rows, versions, reviews] = await Promise.all([
+    const [rows, versions, reviews, briefs] = await Promise.all([
       sb("trade_results?select=*&order=created_at.desc"),
       sb("rulebook_versions?select=*&approved_by_user=eq.true&order=effective_from.desc&limit=1"),
       sb("weekly_reviews?select=*&order=week_start.desc&limit=1"),
+      sb("daily_briefs?select=*&order=trade_date.desc&limit=1"),
     ]);
 
     const allTrades = rows.map((r: any) => {
@@ -135,7 +136,12 @@ export async function GET() {
       ? { title: `Weekly review — week of ${rv.week_start}`, date: rv.week_start, summary: rv.summary ?? "" }
       : { title: "", date: "", summary: "" };
 
-    return NextResponse.json({ trades: allTrades, overview, framework, latestReview });
+    const b = briefs[0];
+    const brief = b
+      ? { date: b.trade_date, headline: b.headline ?? "", text: b.brief ?? "", watchlist: b.watchlist ?? [], kiteLoginDone: !!b.kite_login_done, updatedAt: b.updated_at }
+      : null;
+
+    return NextResponse.json({ trades: allTrades, overview, framework, latestReview, brief });
   } catch (err: any) {
     return NextResponse.json({ error: "Failed", message: err.message }, { status: 500 });
   }

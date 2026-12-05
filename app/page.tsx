@@ -508,6 +508,40 @@ function Metric({ label, value, sub, color, T }: {
 /* ═══════════════════════════════════════
    MAIN DASHBOARD
 ═══════════════════════════════════════ */
+type Brief = { date: string; headline: string; text: string; watchlist: any[]; kiteLoginDone: boolean; updatedAt: string };
+
+/* Morning brief written by Claude each trading day (Supabase daily_briefs). */
+function BriefCard({ brief, today, T }: { brief: Brief | null; today: string; T: any }) {
+  const isToday = brief?.date === today;
+  return (
+    <Card T={T} style={{ padding: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
+        <SLabel T={T}>{isToday ? "Today's brief" : brief ? "Last brief · " + fmtDate(brief.date) : "Morning brief"}</SLabel>
+        {isToday && (
+          <span style={{ fontSize: 11, fontFamily: "DM Sans, sans-serif", color: brief!.kiteLoginDone ? T.green : T.amber }}>
+            {brief!.kiteLoginDone ? "Kite login done" : "Kite login pending: link is in Claude chat"}
+          </span>
+        )}
+      </div>
+      {!brief
+        ? <div style={{ color: T.muted, fontSize: 13, fontFamily: "DM Sans, sans-serif" }}>The 9 AM brief will appear here on trading days.</div>
+        : <>
+            {brief.headline && <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8, color: T.text, fontFamily: "DM Sans, sans-serif" }}>{brief.headline}</div>}
+            <div style={{ whiteSpace: "pre-wrap", fontSize: 13, lineHeight: 1.6, color: T.text, fontFamily: "DM Sans, sans-serif" }}>{brief.text}</div>
+            {Array.isArray(brief.watchlist) && brief.watchlist.length > 0 && (
+              <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {brief.watchlist.map((w: any, i: number) => (
+                  <span key={i} style={{ fontSize: 11, padding: "3px 8px", borderRadius: 6, border: "1px solid " + T.border, color: T.muted, fontFamily: "DM Sans, sans-serif" }}>
+                    {typeof w === "string" ? w : w.symbol + (w.note ? " · " + w.note : "")}
+                  </span>
+                ))}
+              </div>
+            )}
+          </>}
+    </Card>
+  );
+}
+
 export default function Dashboard() {
   /* ── FIX: Theme persisted to localStorage ── */
   const [themeKey, setThemeKey] = useState<ThemeKey>(() => {
@@ -537,6 +571,7 @@ export default function Dashboard() {
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [mobile, setMobile] = useState(false);
   const [lgGroup, setLgGroup] = useState<string | null>(null);
+  const [brief, setBrief] = useState<Brief | null>(null);
 
   useEffect(() => {
     const check = () => setMobile(window.innerWidth < 768);
@@ -555,6 +590,7 @@ export default function Dashboard() {
       setTrades(data.trades || []);
       if (data.framework) setFw(data.framework);
       if (data.latestReview) setReview(data.latestReview);
+      setBrief(data.brief ?? null);
       setSynced(new Date());
     } catch { setError("Could not load trades. Press R or tap refresh to retry."); }
     setLoading(false);
@@ -905,6 +941,7 @@ export default function Dashboard() {
       {/* ─── OVERVIEW ─── */}
       {tab === "overview" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          {brief?.date === todayIST && <BriefCard brief={brief} today={todayIST} T={T} />}
           <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr 1fr" : "repeat(5, 1fr)", gap: 12 }}>
             {/* FIX: Total P&L → charts */}
             <KPI T={T} label="Total P&L" value={fmt(totalPnL)} sub={closed.length + " closed"} color={totalPnL >= 0 ? T.green : T.red} onClick={() => setTab("charts")} />
@@ -994,6 +1031,7 @@ export default function Dashboard() {
       {/* ─── TODAY ─── */}
       {tab === "today" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <BriefCard brief={brief} today={todayIST} T={T} />
           <div style={{ display: "grid", gridTemplateColumns: mobile ? "1fr 1fr" : "repeat(3, 1fr)", gap: 12 }}>
             <KPI T={T} label="Today P&L" value={fmt(todayPnL)} sub={todayTrades.filter(t => t.status === "⚫ CLOSED").length + " closed"} color={todayPnL >= 0 ? T.green : T.red} />
             <KPI T={T} label="Needs Action" value={todayOpen.length} sub="Pending/Approved/Executed" color={todayOpen.length > 0 ? T.amber : T.muted} />
