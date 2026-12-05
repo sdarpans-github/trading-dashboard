@@ -20,7 +20,7 @@ export default function Login() {
         router.push("/");
         router.refresh();
       } else {
-        setError("Incorrect password. Try again.");
+        const d = await res.json().catch(() => ({})); setError(d.error || "Incorrect password. Try again.");
       }
     } catch {
       setError("Something went wrong. Try again.");
@@ -39,7 +39,7 @@ export default function Login() {
             display: "flex", alignItems: "center", justifyContent: "center",
             fontSize: 18, fontWeight: 900, color: "#fff" }}>₹</div>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 800, color: "#e2e8f0" }}>Paper Trading Desk</div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: "#e2e8f0" }}>Trading Desk</div>
             <div style={{ fontSize: 10, color: "#475569", letterSpacing: 1.5 }}>PROTECTED DASHBOARD</div>
           </div>
         </div>
