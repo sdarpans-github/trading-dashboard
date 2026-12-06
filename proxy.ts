@@ -1,31 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
+import { COOKIE, checkSession } from "./lib/auth";
 
-const COOKIE = "dash_auth";
-
-export function proxy(req: NextRequest) {
+// Every page and API route needs a valid signed session, except the login page and login API.
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  if (pathname === "/login" || pathname === "/api/login") return NextResponse.next();
 
-  // Always allow: login page, API routes, and static assets
-  if (
-    pathname === "/login" ||
-    pathname.startsWith("/api/")
-  ) {
-    return NextResponse.next();
+  if (await checkSession(req.cookies.get(COOKIE)?.value)) return NextResponse.next();
+
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
-
-  const password = process.env.DASHBOARD_PASSWORD || "trading2026";
-  const auth = req.cookies.get(COOKIE)?.value;
-
-  if (auth === password) return NextResponse.next();
-
   const loginUrl = req.nextUrl.clone();
   loginUrl.pathname = "/login";
   return NextResponse.redirect(loginUrl);
 }
 
 export const config = {
-  matcher: [
-    // Exclude: static files, images, favicon, AND all /api/* routes
-    "/((?!_next/static|_next/image|favicon.ico|api/).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };
