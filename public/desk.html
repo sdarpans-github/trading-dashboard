@@ -619,7 +619,7 @@ function drawRdist(rs) {
 /* ── home & delivery ── */
 function renderHome() {
   const pnl = st.positions.filter(p => p.product === "MIS").reduce((s, p) => s + (+p.pnl || 0), 0);
-  const holds = st.holdings, hv = holds.reduce((s, h) => s + h.last_price * (h.quantity + (h.t1_quantity || 0)), 0), hp = holds.reduce((s, h) => s + (+h.pnl || 0), 0);
+  const holds = curHold(), hv = holds.reduce((s, h) => s + h.last_price * (h.quantity + (h.t1_quantity || 0)), 0), hp = holds.reduce((s, h) => s + (+h.pnl || 0), 0);
   const waitO = st.tickets.filter(t => t.kind === "orb" && t.status === "proposed" && new Date(t.expires_at) > new Date());
   const waitI = st.tickets.filter(t => t.kind === "invest" && t.status === "proposed" && new Date(t.expires_at) > new Date());
   const it = intra().filter(t => t.mode === "live"), is = stats(it);
@@ -809,9 +809,9 @@ function renderPva() {
   for (const k of keys) { added[k] = 0; cash[k] = 0; cost[k] = 0; value[k] = 0; ret[k] = null; }
   for (const l of led) { const k = nb(l.bucket); if (!(k in cash)) continue; cash[k] += +l.amount || 0; if (l.reason === "contribution" && inP(l.entry_date)) added[k] += +l.amount || 0; }
   for (const f of fills) { const k = bOf(f.symbol); if (!(k in cost)) continue; const amt = (+f.qty || 0) * (+f.avg_price || 0) + (+f.charges || 0); if (inP(f.trade_date)) cost[k] += f.side === "SELL" ? -amt : amt; qtyNow[f.symbol] = (qtyNow[f.symbol] || 0) + (f.side === "SELL" ? -f.qty : +f.qty); }
-  const hold = Object.fromEntries(st.holdings.map(h => [h.tradingsymbol, h]));
+  const hold = Object.fromEntries(curHold().map(h => [h.tradingsymbol, h]));
   for (const k of keys) {
-    let v = 0, r = 0, ok = st.kiteOk;
+    let v = 0, r = 0, ok = st.kiteOk || per === "all" || per === "day";
     for (const [s, q] of Object.entries(qtyNow)) {
       if (bOf(s) !== k || !q) continue; const h = hold[s], ltp = h ? +h.last_price : null; if (!ltp) { ok = false; continue; }
       v += q * ltp;
@@ -872,8 +872,14 @@ function fixCols() {
   const vis = el => !el.hidden && (el.classList.contains("card") || el.tagName === "H2" || [...el.children].some(vis));
   for (const c of document.querySelectorAll(".cols")) { const n = [...c.children].filter(vis).length; c.classList.toggle("one", n <= 1); }
 }
+const curHold = () => st.kiteOk && st.holdings.length ? st.holdings : quoteHoldings();
+function quoteHoldings() {
+  const q = Object.fromEntries((st.inv.quotes || []).map(r => [r.symbol, r]));
+  return st.inv.pos.filter(p => q[p.symbol] && +p.qty > 0).map(p => { const r = q[p.symbol], ltp = +r.ltp, qty = +p.qty, avg = +p.avg_cost;
+    return {tradingsymbol: p.symbol, quantity: qty, t1_quantity: 0, average_price: avg, last_price: ltp, pnl: qty * (ltp - avg), day_change: r.prev_close != null ? ltp - +r.prev_close : 0, as_of: r.as_of ? String(r.as_of).replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00") : null}; });
+}
 function renderDelivery() {
-  const holds = st.holdings, val = h => h.last_price * (h.quantity + (h.t1_quantity || 0)), tv = holds.reduce((s, h) => s + val(h), 0);
+  const liveK = st.kiteOk && st.holdings.length, holds = liveK ? st.holdings : quoteHoldings(), val = h => h.last_price * (h.quantity + (h.t1_quantity || 0)), tv = holds.reduce((s, h) => s + val(h), 0);
   const inv = holds.reduce((s, h) => s + h.average_price * (h.quantity + (h.t1_quantity || 0)), 0), pnl = holds.reduce((s, h) => s + (+h.pnl || 0), 0);
   const dc = holds.reduce((s, h) => s + (+h.day_change || 0) * (h.quantity + (h.t1_quantity || 0)), 0);
   const closed = st.trades.filter(t => t.product === "CNC" && t.mode === "live"), real = closed.reduce((s, t) => s + (+t.net_pnl || 0), 0);
@@ -881,7 +887,8 @@ function renderDelivery() {
     .map(([l, v, s, c]) => `<div class="tile"><span>${esc(l)}</span><b class="${c}">${esc(v)}</b><small>${esc(s)}</small></div>`).join("") : "";
   const fb = s => st.inv.pos.find(p => p.symbol === s)?.first_buy, dayMs = 864e5;
   const held = s => { const f = fb(s); if (!f) return ""; const d = Math.floor((new Date(today()) - new Date(f)) / dayMs); return d >= 365 ? `${d}d <span class="badge up">long-term</span>` : `${d}d <div class="mut" style="font-size:12px">long-term tax in ${365 - d}d</div>`; };
-  $("holdings").innerHTML = !st.kiteOk ? (st.inv.pos.length ? table([["Stock", p => `<b>${esc(p.symbol)}</b>`], ["Qty", p => esc(p.qty), "n"], ["Avg cost", p => esc(inr(p.avg_cost)), "n"], ["Held", p => held(p.symbol), "n"]], st.inv.pos) + `<p class="mut" style="font-size:12px">Live prices show after Kite login.</p>` : `<div class="empty">Shows after Kite login.</div>`) : holds.length ? table([["Stock", h => `<b>${esc(h.tradingsymbol)}</b>`], ["Qty", h => esc(h.quantity + (h.t1_quantity || 0)), "n"], ["Avg", h => esc(inr(h.average_price)), "n"], ["Last", h => esc(inr(h.last_price)), "n"], ["P&L", h => pnlCell(+h.pnl) + `<div class="mut" style="font-size:12px">${esc(pct((h.last_price / h.average_price - 1) * 100))}</div>`, "n"], ["Held", h => held(h.tradingsymbol), "n"]], holds) : `<div class="empty">No holdings yet.</div>`;
+  const asOf = holds.map(h => h.as_of).filter(Boolean).sort().pop();
+  $("holdings").innerHTML = !holds.length && !st.kiteOk ? (st.inv.pos.length ? table([["Stock", p => `<b>${esc(p.symbol)}</b>`], ["Qty", p => esc(p.qty), "n"], ["Avg cost", p => esc(inr(p.avg_cost)), "n"], ["Held", p => held(p.symbol), "n"]], st.inv.pos) + `<p class="mut" style="font-size:12px">Live prices show after Kite login.</p>` : `<div class="empty">Shows after Kite login.</div>`) : holds.length ? table([["Stock", h => `<b>${esc(h.tradingsymbol)}</b>`], ["Qty", h => esc(h.quantity + (h.t1_quantity || 0)), "n"], ["Avg", h => esc(inr(h.average_price)), "n"], ["Last", h => esc(inr(h.last_price)), "n"], ["Value", h => esc(inr(val(h), 0)), "n"], ["Today", h => pnlCell((+h.day_change || 0) * (h.quantity + (h.t1_quantity || 0))), "n"], ["Gain", h => pnlCell(+h.pnl) + `<div class="mut" style="font-size:12px">${esc(pct((h.last_price / h.average_price - 1) * 100))}</div>`, "n"], ["Held", h => held(h.tradingsymbol), "n"]], holds) + `<p class="mut" style="font-size:12px;margin:6px 0 0">${liveK ? "Live from Kite, refreshed every 20 seconds." : `Prices as of ${esc(asOf ? tm(asOf) : "–")} IST, refreshed hourly 9:47 AM to 3:47 PM on weekdays. Log in to Kite for live prices.`}</p>` : `<div class="empty">No holdings yet.</div>`;
   const bk = st.inv.buckets, bt = bk.reduce((s, b) => s + (+b.balance || 0), 0), bl = {core: "Nifty core", gold: "Gold", stock: "Stocks", stocks: "Stocks", reserve: "Cash reserve"};
   $("buckets").innerHTML = bk.length ? `<div class="alloc">${bk.map(b => { const w = bt ? (+b.balance || 0) / bt * 100 : 0; return `<div class="row"><span>${esc(bl[b.bucket] || b.bucket)}</span><div class="tr"><i style="width:${Math.max(0, w).toFixed(1)}%"></i></div><b>${esc(inr(+b.balance, 0))}</b></div>`; }).join("")}</div><p class="mut" style="font-size:12px;margin:6px 0 0">Money set aside for each part of the plan · total ${esc(inr(bt, 0))}</p>` : "";
   const wl = st.inv.watch.filter(w => !w.status || !/removed/i.test(w.status));
@@ -912,9 +919,9 @@ async function loadDb() {
     sql(`select * from public.weekly_reviews order by week_start desc limit 1`),
     sql(`select decision, hyp_r from public.signals where decision in ('filtered_out','rejected_by_user','not_triggered') and hyp_r is not null order by trade_date desc limit 1000`),
     sql(`select version, rules, approved_by_user from public.rulebook_versions order by approved_by_user desc, created_at desc limit 1`)]);
-  const inv = await Promise.allSettled([sql(`select * from public.invest_positions order by symbol`), sql(`select * from public.invest_buckets`), sql(`select * from public.invest_watchlist order by added_on desc limit 30`), sql(`select * from public.invest_alerts order by alert_date desc limit 20`), sql(`select * from public.desk_notes where active order by updated_at desc`), sql(`select * from public.user_tasks order by due_date nulls last, due_time nulls last, id`), sql(`select * from public.research_log order by sort, id`), sql(`select version, rules from public.invest_rulebook_versions where approved_by_user order by version desc limit 1`), sql(`select * from public.invest_ledger order by entry_date, id`), sql(`select * from public.invest_fills order by trade_date, id`), sql(`select pg_database_size(current_database()) as b`)]);
+  const inv = await Promise.allSettled([sql(`select * from public.invest_positions order by symbol`), sql(`select * from public.invest_buckets`), sql(`select * from public.invest_watchlist order by added_on desc limit 30`), sql(`select * from public.invest_alerts order by alert_date desc limit 20`), sql(`select * from public.desk_notes where active order by updated_at desc`), sql(`select * from public.user_tasks order by due_date nulls last, due_time nulls last, id`), sql(`select * from public.research_log order by sort, id`), sql(`select version, rules from public.invest_rulebook_versions where approved_by_user order by version desc limit 1`), sql(`select * from public.invest_ledger order by entry_date, id`), sql(`select * from public.invest_fills order by trade_date, id`), sql(`select pg_database_size(current_database()) as b`), sql(`select symbol, ltp, prev_close, as_of from public.invest_quotes`)]);
   const ok = i => inv[i].status === "fulfilled" ? inv[i].value : [];
-  st.inv = {pos: ok(0), buckets: ok(1), watch: ok(2), alerts: ok(3)}; st.notes = ok(4); st.tasks = ok(5); st.research = ok(6).length ? ok(6) : RESEARCH; st.researchMissing = inv[6].status !== "fulfilled"; st.inv.ledger = ok(8); st.dbBytes = +(ok(10)[0]?.b || 0); st.inv.fills = ok(9); { const rb = ok(7)[0]; if (rb) { const rr = typeof rb.rules === "string" ? JSON.parse(rb.rules) : rb.rules; st.irb = {v: rb.version, ...rr}; } }
+  st.inv = {pos: ok(0), buckets: ok(1), watch: ok(2), alerts: ok(3)}; st.notes = ok(4); st.tasks = ok(5); st.research = ok(6).length ? ok(6) : RESEARCH; st.researchMissing = inv[6].status !== "fulfilled"; st.inv.ledger = ok(8); st.dbBytes = +(ok(10)[0]?.b || 0); st.inv.quotes = ok(11); st.inv.fills = ok(9); { const rb = ok(7)[0]; if (rb) { const rr = typeof rb.rules === "string" ? JSON.parse(rb.rules) : rb.rules; st.irb = {v: rb.version, ...rr}; } }
   st.rulebook = rb[0] || null; if (st.rulebook && typeof st.rulebook.rules === "string") st.rulebook.rules = JSON.parse(st.rulebook.rules);
   st.tickets = tickets; st.trades = trades;
   if (!st.modeChosen && !trades.some(t => t.mode === "live") && trades.length) { mode = "paper"; for (const x of $("mode").querySelectorAll("button")) x.setAttribute("aria-pressed", x.dataset.m === "paper"); } st.weekPnl = +week[0]?.pnl || 0; st.ctx = ctx[0] || null; st.review = review[0] || null; st.skipped = skipped;
