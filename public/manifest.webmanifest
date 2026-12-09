@@ -1,0 +1,8 @@
+{
+  "name": "Trading desk",
+  "short_name": "Desk",
+  "start_url": "/desk.html",
+  "display": "standalone",
+  "background_color": "#14161b",
+  "theme_color": "#14161b"
+}

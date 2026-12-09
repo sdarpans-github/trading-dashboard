@@ -4,7 +4,7 @@ import { COOKIE, checkSession } from "./lib/auth";
 // Every page and API route needs a valid signed session, except the login page and login API.
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (pathname === "/login" || pathname === "/api/login") return NextResponse.next();
+  if (pathname === "/login" || pathname === "/api/login" || pathname === "/manifest.webmanifest") return NextResponse.next();
 
   if (await checkSession(req.cookies.get(COOKIE)?.value)) return NextResponse.next();
 
