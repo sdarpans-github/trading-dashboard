@@ -379,7 +379,7 @@ function slip(t) {
   </article>`;
 }
 function renderTickets() {
-  for (const [k, el, none] of [["orb", "tk-orb", "No tickets while intraday is paused."], ["invest", "tk-invest", "No buy tickets. They appear when a stock on your watchlist meets your rules."]]) {
+  for (const [k, el, none] of [["orb", "tk-orb", "No tickets while intraday is paused."], ["invest", "tk-invest", "No buy tickets right now. The monthly ticket arrives on the first trading day of the month."]]) {
     const list = st.tickets.filter(t => t.kind === k);
     const keep = $(el).querySelector(".confirm:not([hidden])");
     if (keep) continue; // don't redraw under an open confirmation
@@ -803,11 +803,11 @@ function renderPva() {
   const per = st.pvaP || "all", p0 = periodStart(per), inP = d => !p0 || (d && d >= p0), bm = BK(), bOf = s => bm[s] || "stock";
   const sp = st.irb?.split || {core: .55, gold: .1, stock: .2, reserve: .15};
   const led = st.inv.ledger || [], fills = st.inv.fills || [];
-  const keys = Object.keys(BMETA).filter(k => sp[k] || led.some(l => l.bucket === k || l.bucket === k + "s"));
+  const keys = Object.keys(BMETA).filter(k => sp[k] || Math.abs(led.filter(l => l.bucket === k || l.bucket === k + "s").reduce((a, l) => a + (+l.amount || 0), 0)) > 0.5 || fills.some(f => bOf(f.symbol) === k));
   const nb = b => b === "stocks" ? "stock" : b;
   const added = {}, cash = {}, cost = {}, value = {}, ret = {}, qtyNow = {};
   for (const k of keys) { added[k] = 0; cash[k] = 0; cost[k] = 0; value[k] = 0; ret[k] = null; }
-  for (const l of led) { const k = nb(l.bucket); if (!(k in cash)) continue; cash[k] += +l.amount || 0; if (l.reason === "contribution" && inP(l.entry_date)) added[k] += +l.amount || 0; }
+  for (const l of led) { const k = nb(l.bucket); if (!(k in cash)) continue; cash[k] += +l.amount || 0; if (/^(contribution|adjustment|move|transfer)$/.test(l.reason) && inP(l.entry_date)) added[k] += +l.amount || 0; }
   for (const f of fills) { const k = bOf(f.symbol); if (!(k in cost)) continue; const amt = (+f.qty || 0) * (+f.avg_price || 0) + (+f.charges || 0); if (inP(f.trade_date)) cost[k] += f.side === "SELL" ? -amt : amt; qtyNow[f.symbol] = (qtyNow[f.symbol] || 0) + (f.side === "SELL" ? -f.qty : +f.qty); }
   const hold = Object.fromEntries(curHold().map(h => [h.tradingsymbol, h]));
   for (const k of keys) {
